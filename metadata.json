@@ -1,0 +1,6 @@
+{
+  "name": "aimultinexa.dsa.learn",
+  "description": "Interactive platform for learning Data Structures and Algorithms in Python with in-browser Pyodide execution, algorithm visualizer, benchmark lab, and Firestore progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

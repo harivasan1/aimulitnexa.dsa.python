@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner account profile and daily streak tracking stored per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Learner display name from Google profile or default label."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile photo URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10,
+          "description": "UTC YYYY-MM-DD date of last completed lesson or submission."
+        },
+        "streak": {
+          "type": "number",
+          "description": "Consecutive active learning days count (>= 0)."
+        }
+      },
+      "required": ["displayName", "photoURL", "createdAt", "lastActiveDate", "streak"]
+    },
+    "ModuleProgress": {
+      "title": "ModuleProgress",
+      "description": "Per-module learning progress and problem judge counters for a user.",
+      "type": "object",
+      "properties": {
+        "lessonCompleted": {
+          "type": "boolean",
+          "description": "Whether the learner marked the lesson complete."
+        },
+        "solved": {
+          "type": "boolean",
+          "description": "Whether the problem has received at least one Accepted verdict."
+        },
+        "attempts": {
+          "type": "number",
+          "description": "Total judge submissions attempted for this module."
+        },
+        "accepted": {
+          "type": "number",
+          "description": "Total Accepted submissions for this module."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["lessonCompleted", "solved", "attempts", "accepted", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "A judged Python code submission for a DSA problem.",
+      "type": "object",
+      "properties": {
+        "moduleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Module identifier matching the problem ID."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Submitted Python source code."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["Accepted", "Wrong Answer", "Runtime Error", "Time Limit Exceeded"],
+          "description": "Final judge verdict."
+        },
+        "passed": {
+          "type": "number",
+          "description": "Number of test cases passed."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total number of test cases executed."
+        },
+        "runtimeMs": {
+          "type": "number",
+          "description": "Measured execution duration in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when submission was recorded."
+        }
+      },
+      "required": ["moduleId", "code", "verdict", "passed", "total", "runtimeMs", "createdAt"]
+    },
+    "BenchmarkRecord": {
+      "title": "BenchmarkRecord",
+      "description": "Saved Benchmark Lab comparison run across algorithms and input sizes.",
+      "type": "object",
+      "properties": {
+        "algorithms": {
+          "type": "array",
+          "description": "Bounded list of algorithm IDs compared (1 to 10 items)."
+        },
+        "inputSizes": {
+          "type": "array",
+          "description": "Bounded list of input sizes benchmarked (1 to 6 items)."
+        },
+        "results": {
+          "type": "array",
+          "description": "Measured median runtime and traced memory entries (up to 40 items)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when benchmark run was saved."
+        }
+      },
+      "required": ["algorithms", "inputSizes", "results", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated learner profile and streak state."
+    },
+    "/users/{uid}/progress/{moduleId}": {
+      "schema": { "$ref": "#/entities/ModuleProgress" },
+      "description": "Learner progress per DSA module."
+    },
+    "/users/{uid}/submissions/{id}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Historical Python code submissions."
+    },
+    "/users/{uid}/benchmarks/{id}": {
+      "schema": { "$ref": "#/entities/BenchmarkRecord" },
+      "description": "Saved algorithm benchmark runs."
+    }
+  }
+}
