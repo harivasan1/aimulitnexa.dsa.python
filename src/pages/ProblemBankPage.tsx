@@ -13,12 +13,19 @@ import {
   BookOpen,
   Search,
   Gauge,
+  Lock,
 } from 'lucide-react';
 import { DSA_CATEGORIES } from '../data/categories';
 import { DSA_MODULES, getModuleById } from '../data/modules';
 import { PROBLEM_EXTRAS } from '../data/problemExtras';
 import { CategoryId, Difficulty, DSAModule } from '../types/dsa';
 import { CodeEditor } from '../components/CodeEditor';
+import { ProgressionRoadmapStrip, TierLockScreen } from '../components/TierLockScreen';
+import {
+  getNextUnlockedModule,
+  getSolvedCountsByDifficulty,
+  getTierStatus,
+} from '../lib/progression';
 import { CompareResult, JudgeResult, pyodideClient } from '../lib/pyodideClient';
 import { useProgress } from '../lib/progressStore';
 
@@ -40,8 +47,24 @@ export function ProblemBankPage({
   const [statusFilter, setStatusFilter] = useState<'all' | 'solved' | 'attempted' | 'unsolved'>('all');
 
   const activeModule = selectedProblemId ? getModuleById(selectedProblemId) : undefined;
+  const solvedCounts = getSolvedCountsByDifficulty(progress);
 
   if (activeModule) {
+    const tierStatus = getTierStatus(activeModule.problem.difficulty, solvedCounts);
+    if (!tierStatus.unlocked) {
+      const recommended = getNextUnlockedModule(progress);
+      return (
+        <TierLockScreen
+          targetDifficulty={activeModule.problem.difficulty}
+          itemTitle={activeModule.problem.title}
+          solvedCounts={solvedCounts}
+          backLabel="Problem Bank"
+          onBack={() => onSelectProblem(null)}
+          onGoToEasy={() => onSelectProblem(recommended.id)}
+        />
+      );
+    }
+
     return (
       <ProblemJudgeWorkspace
         module={activeModule}
@@ -104,9 +127,11 @@ export function ProblemBankPage({
           Problem Bank
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-          Every problem includes visible sample tests plus hidden extra edge cases judged inside an isolated Pyodide Web Worker.
+          Every problem includes visible sample tests plus hidden extra edge cases judged inside an isolated Pyodide Web Worker. Solve Easy problems first to unlock Intermediate (Medium), Strong (Hard), and Expert tiers.
         </p>
       </header>
+
+      <ProgressionRoadmapStrip solvedCounts={solvedCounts} />
 
       {/* Search & Filters */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
@@ -240,24 +265,42 @@ export function ProblemBankPage({
                 const p = progress[mod.id];
                 const solved = Boolean(p?.solved);
                 const attempts = p?.attempts || 0;
+                const tier = getTierStatus(mod.problem.difficulty, solvedCounts);
+                const locked = !tier.unlocked;
                 return (
                   <tr
                     key={mod.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    className={`transition-colors ${
+                      locked
+                        ? 'bg-slate-50/70 dark:bg-slate-950/30 opacity-80'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }`}
                   >
                     <td className="py-3 px-4">
-                      <button
-                        type="button"
-                        onClick={() => onSelectProblem(mod.id)}
-                        className="text-left group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 rounded"
-                      >
-                        <div className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-sky-700 dark:group-hover:text-sky-400">
-                          {mod.problem.title}
+                      {locked ? (
+                        <div className="text-left">
+                          <div className="font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span>{mod.problem.title}</span>
+                          </div>
+                          <div className="text-xs text-amber-700 dark:text-amber-400">
+                            {tier.requirementText}
+                          </div>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          {mod.title}
-                        </div>
-                      </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectProblem(mod.id)}
+                          className="text-left group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 rounded"
+                        >
+                          <div className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-sky-700 dark:group-hover:text-sky-400">
+                            {mod.problem.title}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {mod.title}
+                          </div>
+                        </button>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {mod.categoryName}
@@ -278,7 +321,12 @@ export function ProblemBankPage({
                       </span>
                     </td>
                     <td className="py-3 px-4 text-xs whitespace-nowrap">
-                      {solved ? (
+                      {locked ? (
+                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium">
+                          <Lock className="w-3.5 h-3.5" />
+                          Locked
+                        </span>
+                      ) : solved ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Solved

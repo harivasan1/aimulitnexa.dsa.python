@@ -7,11 +7,18 @@ import {
   ExternalLink,
   Eye,
   BookOpen,
+  Lock,
 } from 'lucide-react';
 import { DSA_CATEGORIES } from '../data/categories';
 import { DSA_MODULES, getModuleById, getModulesByCategory } from '../data/modules';
 import { getStoryForCategory } from '../data/stories';
 import { RealWorldStorySection } from '../components/RealWorldStorySection';
+import { ProgressionRoadmapStrip, TierLockScreen } from '../components/TierLockScreen';
+import {
+  getNextUnlockedModule,
+  getSolvedCountsByDifficulty,
+  getTierStatus,
+} from '../lib/progression';
 import { useProgress } from '../lib/progressStore';
 import { CategoryId } from '../types/dsa';
 
@@ -35,8 +42,24 @@ export function LearnPage({
   const [savingComplete, setSavingComplete] = useState(false);
 
   const activeModule = selectedModuleId ? getModuleById(selectedModuleId) : undefined;
+  const solvedCounts = getSolvedCountsByDifficulty(progress);
 
   if (activeModule) {
+    const tierStatus = getTierStatus(activeModule.difficulty, solvedCounts);
+    if (!tierStatus.unlocked) {
+      const recommended = getNextUnlockedModule(progress);
+      return (
+        <TierLockScreen
+          targetDifficulty={activeModule.difficulty}
+          itemTitle={activeModule.title}
+          solvedCounts={solvedCounts}
+          backLabel="All categories"
+          onBack={() => onSelectModule(null)}
+          onGoToEasy={() => onOpenProblem(recommended.id)}
+        />
+      );
+    }
+
     const modProgress = progress[activeModule.id];
     const isCompleted = Boolean(modProgress?.lessonCompleted);
 
@@ -52,6 +75,8 @@ export function LearnPage({
     const currentIdx = DSA_MODULES.findIndex((m) => m.id === activeModule.id);
     const prevMod = currentIdx > 0 ? DSA_MODULES[currentIdx - 1] : null;
     const nextMod = currentIdx < DSA_MODULES.length - 1 ? DSA_MODULES[currentIdx + 1] : null;
+    const prevUnlocked = prevMod ? getTierStatus(prevMod.difficulty, solvedCounts).unlocked : false;
+    const nextUnlocked = nextMod ? getTierStatus(nextMod.difficulty, solvedCounts).unlocked : false;
 
     return (
       <article className="space-y-8 max-w-4xl">
@@ -411,24 +436,38 @@ export function LearnPage({
         {/* Bottom Prev/Next Navigation */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-6 border-t border-slate-200 dark:border-slate-800">
           {prevMod ? (
-            <button
-              type="button"
-              onClick={() => onSelectModule(prevMod.id)}
-              className="text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-            >
-              ← Previous: {prevMod.title}
-            </button>
+            prevUnlocked ? (
+              <button
+                type="button"
+                onClick={() => onSelectModule(prevMod.id)}
+                className="text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+              >
+                ← Previous: {prevMod.title}
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                <Lock className="w-3.5 h-3.5" />
+                Previous locked ({prevMod.difficulty})
+              </span>
+            )
           ) : (
             <div />
           )}
           {nextMod && (
-            <button
-              type="button"
-              onClick={() => onSelectModule(nextMod.id)}
-              className="text-sm font-medium text-sky-700 dark:text-sky-400 hover:underline"
-            >
-              Next: {nextMod.title} →
-            </button>
+            nextUnlocked ? (
+              <button
+                type="button"
+                onClick={() => onSelectModule(nextMod.id)}
+                className="text-sm font-medium text-sky-700 dark:text-sky-400 hover:underline"
+              >
+                Next: {nextMod.title} →
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                <Lock className="w-3.5 h-3.5" />
+                Next locked: {nextMod.title} ({getTierStatus(nextMod.difficulty, solvedCounts).requirementText})
+              </span>
+            )
           )}
         </div>
       </article>
@@ -451,9 +490,11 @@ export function LearnPage({
           Learn DSA in Python
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-          Master foundational and advanced algorithms step by step across all 18 curriculum categories—every lesson includes commented Python code, complexity analysis, and interactive test problems.
+          Master foundational and advanced algorithms step by step across all 18 curriculum categories—solve Easy problems first to unlock Intermediate (Medium), Strong (Hard), and Expert levels.
         </p>
       </header>
+
+      <ProgressionRoadmapStrip solvedCounts={solvedCounts} />
 
       {/* Filter control */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -525,22 +566,33 @@ export function LearnPage({
                   {mods.map((mod) => {
                     const done = Boolean(progress[mod.id]?.lessonCompleted);
                     const solved = Boolean(progress[mod.id]?.solved);
+                    const modTier = getTierStatus(mod.difficulty, solvedCounts);
+                    const locked = !modTier.unlocked;
                     return (
                       <div
                         key={mod.id}
-                        className="border border-slate-200 dark:border-slate-800 rounded-lg p-4 flex flex-col justify-between gap-3 hover:border-sky-400 dark:hover:border-sky-600 transition-colors"
+                        className={`border rounded-lg p-4 flex flex-col justify-between gap-3 transition-colors ${
+                          locked
+                            ? 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 opacity-85'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600'
+                        }`}
                       >
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                             <span>
                               {mod.difficulty} · {mod.estimatedMinutes} min
                             </span>
-                            {(done || solved) && (
+                            {locked ? (
+                              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium">
+                                <Lock className="w-3.5 h-3.5" />
+                                Locked
+                              </span>
+                            ) : (done || solved) ? (
                               <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 {done && solved ? 'Mastered' : done ? 'Lesson done' : 'Solved'}
                               </span>
-                            )}
+                            ) : null}
                           </div>
                           <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                             {mod.title}
@@ -550,24 +602,30 @@ export function LearnPage({
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => onSelectModule(mod.id)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white transition-colors"
-                          >
-                            <BookOpen className="w-3.5 h-3.5" />
-                            <span>Read lesson</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenProblem(mod.id)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <Code2 className="w-3.5 h-3.5" />
-                            <span>Problem</span>
-                          </button>
-                        </div>
+                        {locked ? (
+                          <div className="pt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                            {modTier.requirementText}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => onSelectModule(mod.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white transition-colors"
+                            >
+                              <BookOpen className="w-3.5 h-3.5" />
+                              <span>Read lesson</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenProblem(mod.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            >
+                              <Code2 className="w-3.5 h-3.5" />
+                              <span>Problem</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

@@ -2,6 +2,13 @@ import { Award, CheckCircle2, Lock, ArrowRight } from 'lucide-react';
 import { DSA_MODULES } from '../data/modules';
 import { useProgress } from '../lib/progressStore';
 import { formatLearningTime } from '../lib/learningTimer';
+import { ProgressionRoadmapStrip } from '../components/TierLockScreen';
+import {
+  getNextUnlockedModule,
+  getSolvedCountsByDifficulty,
+  TIER_META,
+  TIER_ORDER,
+} from '../lib/progression';
 
 interface ProgressPageProps {
   onOpenModule: (moduleId: string) => void;
@@ -23,11 +30,12 @@ export function ProgressPage({
   const acceptedSubs = submissions.filter((s) => s.verdict === 'Accepted').length;
   const accuracy = totalAttempts > 0 ? Math.round((acceptedSubs / totalAttempts) * 100) : 0;
 
-  // Difficulty breakdown
-  const difficulties = (['Easy', 'Medium', 'Hard'] as const).map((level) => {
+  // Difficulty breakdown (all 4 tiers including Expert; counts core DSA modules)
+  const solvedCounts = getSolvedCountsByDifficulty(progress);
+  const difficulties = TIER_ORDER.map((level) => {
     const group = DSA_MODULES.filter((m) => m.problem.difficulty === level);
     const solved = group.filter((m) => progress[m.id]?.solved).length;
-    return { level, solved, total: group.length };
+    return { level, label: TIER_META[level].label, solved, total: group.length };
   });
 
   // Topic mastery breakdown
@@ -46,11 +54,8 @@ export function ProgressPage({
   }
   const topics = Array.from(topicMap.values());
 
-  // Next recommended lesson
-  const nextModule =
-    DSA_MODULES.find((m) => !progress[m.id]?.lessonCompleted) ||
-    DSA_MODULES.find((m) => !progress[m.id]?.solved) ||
-    null;
+  // Next recommended unlocked lesson (never recommends a locked tier)
+  const nextModule = getNextUnlockedModule(progress);
 
   // Achievements
   const arrayModules = ['two-sum', 'kadanes-algorithm'];
@@ -132,6 +137,14 @@ export function ProgressPage({
         </div>
       </div>
 
+      {/* Progressive Mastery Roadmap */}
+      <section aria-label="Difficulty unlock progression" className="space-y-3">
+        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+          Unlock Progression (Modules, Case Studies &amp; Featured Challenges)
+        </h2>
+        <ProgressionRoadmapStrip solvedCounts={solvedCounts} compact />
+      </section>
+
       {/* Recommended Next Lesson */}
       {nextModule && (
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -170,10 +183,10 @@ export function ProgressPage({
                 <div key={d.level} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-slate-800 dark:text-slate-200">
-                      {d.level}
+                      {d.label}
                     </span>
                     <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                      {d.solved} / {d.total} solved
+                      {d.total > 0 ? `${d.solved} / ${d.total} modules solved` : `${solvedCounts[d.level]} solved`}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -183,7 +196,9 @@ export function ProgressPage({
                           ? 'bg-emerald-600'
                           : d.level === 'Medium'
                             ? 'bg-amber-500'
-                            : 'bg-rose-600'
+                            : d.level === 'Hard'
+                              ? 'bg-rose-600'
+                              : 'bg-violet-600'
                       }`}
                       style={{ width: `${pct}%` }}
                     />

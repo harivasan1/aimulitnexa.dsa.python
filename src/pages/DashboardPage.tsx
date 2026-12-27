@@ -11,6 +11,8 @@ import { DSA_CATEGORIES } from '../data/categories';
 import { useProgress } from '../lib/progressStore';
 import { PageRoute } from '../types/dsa';
 import { formatLearningTime } from '../lib/learningTimer';
+import { ProgressionRoadmapStrip } from '../components/TierLockScreen';
+import { getNextUnlockedModule, getSolvedCountsByDifficulty } from '../lib/progression';
 
 interface DashboardPageProps {
   onNavigate: (page: PageRoute) => void;
@@ -25,7 +27,7 @@ export function DashboardPage({
   onOpenProblem,
   learningSeconds,
 }: DashboardPageProps) {
-  const { profile, progress, submissions, benchmarks, isGuest, loadingData } = useProgress();
+  const { profile, progress, submissions, benchmarks, loadingData } = useProgress();
 
   const totalModules = DSA_MODULES.length;
   const lessonsCompleted = DSA_MODULES.filter((m) => progress[m.id]?.lessonCompleted).length;
@@ -34,10 +36,8 @@ export function DashboardPage({
   const acceptedCount = submissions.filter((s) => s.verdict === 'Accepted').length;
   const accuracy = totalAttempts > 0 ? Math.round((acceptedCount / totalAttempts) * 100) : 0;
 
-  const nextModule =
-    DSA_MODULES.find((m) => !progress[m.id]?.lessonCompleted) ||
-    DSA_MODULES.find((m) => !progress[m.id]?.solved) ||
-    DSA_MODULES[0];
+  const solvedCounts = getSolvedCountsByDifficulty(progress);
+  const nextModule = getNextUnlockedModule(progress);
 
   const categoriesWithContent = new Set(DSA_MODULES.map((m) => m.categoryId)).size;
   const recentSubmissions = submissions.slice(0, 5);
@@ -48,7 +48,7 @@ export function DashboardPage({
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-sky-700 dark:text-sky-400">
-            aimultinexa.dsa.learn · {isGuest ? 'Guest workspace' : `Signed in as ${profile.displayName}`}
+            aimultinexa.dsa.python · Signed in as {profile.displayName}
           </div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Learning Dashboard
@@ -80,6 +80,19 @@ export function DashboardPage({
         </div>
       </header>
 
+      {/* Progressive Mastery Roadmap */}
+      <section aria-label="Difficulty progression roadmap" className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+            Easy → Intermediate → Strong Unlock Path
+          </h2>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Solve earlier tiers to unlock harder lessons, problems, and case studies
+          </span>
+        </div>
+        <ProgressionRoadmapStrip solvedCounts={solvedCounts} compact />
+      </section>
+
       {/* Real Stats Grid */}
       <section aria-label="Learning statistics">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -109,7 +122,7 @@ export function DashboardPage({
               {loadingData ? '—' : `${profile.streak} ${profile.streak === 1 ? 'day' : 'days'}`}
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              {isGuest ? 'Stored in browser' : 'Synced to Firestore'}
+              Synced to Firestore
             </div>
           </div>
 

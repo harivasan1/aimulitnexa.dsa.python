@@ -16,6 +16,7 @@ const LOGO_URL = '/assets/aistudio/WhatsApp_Image_2026-07-21_at_17.38.19_854980f
 interface AuthModalProps {
   open: boolean;
   initialTab?: 'signin' | 'login';
+  reasonMessage?: string | null;
   onClose: () => void;
   onOpenDashboard?: () => void;
 }
@@ -23,6 +24,7 @@ interface AuthModalProps {
 export function AuthModal({
   open,
   initialTab = 'signin',
+  reasonMessage,
   onClose,
   onOpenDashboard,
 }: AuthModalProps) {
@@ -156,7 +158,7 @@ export function AuthModal({
             {showImportPrompt && (
               <div className="bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 rounded-xl p-3.5 space-y-2.5">
                 <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  Import your guest progress?
+                  Import your previous local progress?
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Local lessons or submissions were found in this browser. Merge them into your Google account now.
@@ -228,13 +230,19 @@ export function AuthModal({
                   id="auth-modal-title"
                   className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100"
                 >
-                  {tab === 'signin' ? 'Sign in to AIMultiNexa' : 'Log in to your account'}
+                  {tab === 'signin' ? 'Sign up / Sign in to start' : 'Log in to continue'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Sync your Python DSA progress across devices
+                  Required to enter courses, judge, and challenges
                 </p>
               </div>
             </div>
+
+            {reasonMessage && (
+              <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200">
+                {reasonMessage}
+              </div>
+            )}
 
             <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
               <button
@@ -246,7 +254,7 @@ export function AuthModal({
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                Sign In
+                Sign Up / Sign In
               </button>
               <button
                 type="button"
@@ -266,14 +274,14 @@ export function AuthModal({
                 <Cloud className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
                 <span>
                   {tab === 'signin'
-                    ? 'Use your Google account to save completed lessons, accepted submissions, streaks, and benchmark history.'
-                    : 'Welcome back. Log in with the same Google account to restore your saved progress and streak.'}
+                    ? 'Create or connect your Google account to enter all lessons, Python sandbox, and progressive challenges.'
+                    : 'Welcome back. Log in with your Google account to restore your unlocked level, solved count, and streak.'}
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
                 <span>
-                  Already practiced as a guest? You will be prompted to import your local browser progress after signing in.
+                  Learning follows strict Easy → Intermediate → Strong unlocking so every level builds solid fundamentals.
                 </span>
               </div>
             </div>
@@ -295,7 +303,7 @@ export function AuthModal({
                 {busy
                   ? 'Connecting to Google...'
                   : tab === 'signin'
-                    ? 'Sign in with Google'
+                    ? 'Continue with Google'
                     : 'Log in with Google'}
               </span>
             </button>
@@ -305,7 +313,7 @@ export function AuthModal({
               onClick={onClose}
               className="w-full py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
             >
-              Continue as guest (saved in this browser)
+              Stay on Home page
             </button>
           </div>
         )}

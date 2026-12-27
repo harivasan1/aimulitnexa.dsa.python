@@ -230,9 +230,9 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       }
       setProfile(loadedProfile);
 
-      // Load progress subcollection (bounded limit)
+      // Load progress subcollection (bounded limit covering all modules & case studies)
       const progSnap = await getDocs(
-        queryCollectionSafe(`users/${uid}/progress`, 100)
+        queryCollectionSafe(`users/${uid}/progress`, 300)
       );
       const progMap: Record<string, ModuleProgressData> = {};
       progSnap.forEach((docSnap) => {

@@ -139,7 +139,7 @@ export function AppShell({ currentPage, onNavigate, onOpenAuthModal, children }:
         {/* Bottom sidebar controls */}
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3 shrink-0">
           <div className="text-xs text-slate-500 dark:text-slate-400 px-1">
-            {isGuest ? 'Guest mode · Saved locally' : `Signed in · Synced to cloud`}
+            {isGuest ? 'Sign in required' : 'Signed in · Synced to cloud'}
           </div>
 
           <div className="flex items-center gap-2">

@@ -12,6 +12,7 @@ import {
   Search,
   Layers,
   Sparkles,
+  Lock,
 } from 'lucide-react';
 import { ALL_CHALLENGES, getChallengeById } from '../data/challenges';
 import {
@@ -22,6 +23,13 @@ import {
 import { RealWorldChallenge } from '../types/challenge';
 import { Difficulty } from '../types/dsa';
 import { CodeEditor } from '../components/CodeEditor';
+import { ProgressionRoadmapStrip, TierLockScreen } from '../components/TierLockScreen';
+import {
+  getFeaturedChallengeDifficulty,
+  getSolvedCountsByDifficulty,
+  getTierStatus,
+} from '../lib/progression';
+import { useProgress } from '../lib/progressStore';
 import { JudgeResult, pyodideClient } from '../lib/pyodideClient';
 
 interface ChallengesPageProps {
@@ -41,6 +49,7 @@ const DIFFICULTY_BADGE: Record<Difficulty, string> = {
 };
 
 export function ChallengesPage({ onOpenInPlayground, initialChallengeId }: ChallengesPageProps) {
+  const { progress, recordSubmission } = useProgress();
   const [selectedId, setSelectedId] = useState<string | null>(initialChallengeId ?? null);
   const [viewMode, setViewMode] = useState<LibraryView>(() =>
     initialChallengeId && getChallengeById(initialChallengeId) ? 'featured' : 'case-studies'
@@ -58,9 +67,16 @@ export function ChallengesPage({ onOpenInPlayground, initialChallengeId }: Chall
     }
   }, [initialChallengeId]);
 
-  const activeChallenge = selectedId
-    ? getChallengeById(selectedId) ?? getCaseStudyById(selectedId)
-    : undefined;
+  const solvedCounts = useMemo(() => getSolvedCountsByDifficulty(progress), [progress]);
+
+  const activeFeatured = selectedId ? getChallengeById(selectedId) : undefined;
+  const activeCaseStudy = selectedId ? getCaseStudyById(selectedId) : undefined;
+  const activeChallenge = activeFeatured ?? activeCaseStudy;
+  const activeDifficulty: Difficulty | undefined = activeCaseStudy
+    ? activeCaseStudy.difficulty
+    : activeFeatured
+      ? getFeaturedChallengeDifficulty(activeFeatured.order)
+      : undefined;
 
   const activeTrackMeta = useMemo(
     () => CASE_STUDY_TRACKS.find((t) => t.id === activeTrackId) ?? null,
@@ -83,12 +99,32 @@ export function ChallengesPage({ onOpenInPlayground, initialChallengeId }: Chall
     });
   }, [activeTrackId, difficulty, query]);
 
-  if (activeChallenge) {
+  if (activeChallenge && activeDifficulty) {
+    const tier = getTierStatus(activeDifficulty, solvedCounts);
+    if (!tier.unlocked) {
+      return (
+        <TierLockScreen
+          targetDifficulty={activeDifficulty}
+          itemTitle={activeChallenge.title}
+          solvedCounts={solvedCounts}
+          backLabel="All challenges"
+          onBack={() => setSelectedId(null)}
+          onGoToEasy={() => {
+            setSelectedId(null);
+            setViewMode('case-studies');
+            setActiveTrackId('all');
+            setDifficulty('Easy');
+          }}
+        />
+      );
+    }
+
     return (
       <ChallengeDetailView
         challenge={activeChallenge}
         onBack={() => setSelectedId(null)}
         onOpenInPlayground={onOpenInPlayground}
+        onRecordSubmission={recordSubmission}
       />
     );
   }
@@ -105,7 +141,7 @@ export function ChallengesPage({ onOpenInPlayground, initialChallengeId }: Chall
           Real-World Challenges &amp; Case Studies
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-          Apply data structures and algorithms to realistic software engineering scenarios. Open any case study to inspect requirements, run Python 3.12 directly in the browser judge, and benchmark performance.
+          Apply data structures and algorithms to realistic software engineering scenarios. Solve Easy cases first to unlock Intermediate (Medium) and Strong (Hard) levels—no skipping straight to harder tiers.
         </p>
 
         {/* View switcher */}
@@ -136,6 +172,8 @@ export function ChallengesPage({ onOpenInPlayground, initialChallengeId }: Chall
           </button>
         </div>
       </header>
+
+      <ProgressionRoadmapStrip solvedCounts={solvedCounts} />
 
       {viewMode === 'case-studies' ? (
         <div className="space-y-5">
@@ -219,90 +257,128 @@ export function ChallengesPage({ onOpenInPlayground, initialChallengeId }: Chall
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-              {filteredCaseStudies.map((cs) => (
-                <section
-                  key={cs.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600 transition-colors rounded-xl p-4 flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span className="font-mono tabular-nums">
-                        #{String(cs.order).padStart(3, '0')} · {cs.pattern}
-                      </span>
-                      <span className={`font-semibold whitespace-nowrap ${DIFFICULTY_BADGE[cs.difficulty]}`}>
-                        {cs.difficulty}
-                      </span>
+              {filteredCaseStudies.map((cs) => {
+                const tier = getTierStatus(cs.difficulty, solvedCounts);
+                const locked = !tier.unlocked;
+                const solved = Boolean(progress[cs.id]?.solved);
+                return (
+                  <section
+                    key={cs.id}
+                    className={`border rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors ${
+                      locked
+                        ? 'bg-slate-50/80 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-85'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-mono tabular-nums">
+                          #{String(cs.order).padStart(3, '0')} · {cs.pattern}
+                        </span>
+                        <span className={`font-semibold whitespace-nowrap ${DIFFICULTY_BADGE[cs.difficulty]}`}>
+                          {cs.difficulty}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                        {cs.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                        {cs.summary}
+                      </p>
                     </div>
-                    <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                      {cs.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                      {cs.summary}
-                    </p>
-                  </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-500 truncate max-w-[150px]">
-                      {cs.entryFunction}()
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(cs.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-                    >
-                      <span>Solve</span>
-                    </button>
-                  </div>
-                </section>
-              ))}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      {locked ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>{tier.requirementText}</span>
+                        </span>
+                      ) : (
+                        <>
+                          {solved ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Solved
+                            </span>
+                          ) : (
+                            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-500 truncate max-w-[150px]">
+                              {cs.entryFunction}()
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(cs.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                          >
+                            <span>{solved ? 'Review' : 'Solve'}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {ALL_CHALLENGES.map((item) => (
-            <section
-              key={item.id}
-              className={`bg-white dark:bg-slate-900 border rounded-xl p-5 flex flex-col justify-between gap-4 ${
-                item.ready
-                  ? 'border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600 transition-colors'
-                  : 'border-slate-200 dark:border-slate-800 opacity-75'
-              }`}
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <span className="tabular-nums">
-                    {String(item.order).padStart(2, '0')} · {item.domain}
-                  </span>
-                  <span className="font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                    Ready
-                  </span>
+          {ALL_CHALLENGES.map((item) => {
+            const diff = getFeaturedChallengeDifficulty(item.order);
+            const tier = getTierStatus(diff, solvedCounts);
+            const locked = !tier.unlocked;
+            const solved = Boolean(progress[item.id]?.solved);
+            return (
+              <section
+                key={item.id}
+                className={`border rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors ${
+                  locked
+                    ? 'bg-slate-50/80 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-85'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="tabular-nums">
+                      {String(item.order).padStart(2, '0')} · {item.domain}
+                    </span>
+                    <span className={`font-semibold whitespace-nowrap ${DIFFICULTY_BADGE[diff]}`}>
+                      {diff}
+                    </span>
+                  </div>
+                  <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    {item.title}
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {item.summary}
+                  </p>
                 </div>
-                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  {item.title}
-                </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {item.summary}
-                </p>
-              </div>
 
-              {item.ready ? (
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(item.id)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-                  >
-                    <span>Open challenge</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="text-xs text-slate-500 dark:text-slate-400 pt-1">
-                  Planned in upcoming batch
-                </div>
-              )}
-            </section>
-          ))}
+                {locked ? (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 pt-1">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tier.requirementText}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(item.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                    >
+                      <span>{solved ? 'Review challenge' : 'Open challenge'}</span>
+                    </button>
+                    {solved && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Solved
+                      </span>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </div>
@@ -313,12 +389,21 @@ interface ChallengeDetailViewProps {
   challenge: RealWorldChallenge;
   onBack: () => void;
   onOpenInPlayground: (code: string) => void;
+  onRecordSubmission: (params: {
+    moduleId: string;
+    code: string;
+    verdict: 'Accepted' | 'Wrong Answer' | 'Runtime Error' | 'Time Limit Exceeded';
+    passed: number;
+    total: number;
+    runtimeMs: number;
+  }) => Promise<void>;
 }
 
 function ChallengeDetailView({
   challenge,
   onBack,
   onOpenInPlayground,
+  onRecordSubmission,
 }: ChallengeDetailViewProps) {
   const [code, setCode] = useState(challenge.pythonCode);
   const [runningMode, setRunningMode] = useState<'sample' | 'submit' | null>(null);
@@ -350,6 +435,16 @@ function ChallengeDetailView({
         timeoutMs: 4000,
       });
       setJudgeResult(res);
+      if (mode === 'submit') {
+        await onRecordSubmission({
+          moduleId: challenge.id,
+          code,
+          verdict: res.verdict,
+          passed: res.passed,
+          total: res.total,
+          runtimeMs: res.runtimeMs,
+        });
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Execution failed.');
     } finally {

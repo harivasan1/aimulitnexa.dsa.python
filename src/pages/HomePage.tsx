@@ -29,6 +29,7 @@ import { DSA_CATEGORIES } from '../data/categories';
 import { ACTIVE_CHALLENGES, ALL_CHALLENGES } from '../data/challenges';
 import { useProgress } from '../lib/progressStore';
 import { useTheme } from '../lib/themeContext';
+import { getNextUnlockedModule } from '../lib/progression';
 import { PageRoute } from '../types/dsa';
 
 const LOGO_URL = '/assets/aistudio/WhatsApp_Image_2026-07-21_at_17.38.19_854980fe.jpeg';
@@ -131,10 +132,7 @@ export function HomePage({
   const totalModules = DSA_MODULES.length;
   const lessonsCompleted = DSA_MODULES.filter((m) => progress[m.id]?.lessonCompleted).length;
   const problemsSolved = DSA_MODULES.filter((m) => progress[m.id]?.solved).length;
-  const nextModule =
-    DSA_MODULES.find((m) => !progress[m.id]?.lessonCompleted) ||
-    DSA_MODULES.find((m) => !progress[m.id]?.solved) ||
-    DSA_MODULES[0];
+  const nextModule = getNextUnlockedModule(progress);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -742,7 +740,7 @@ export function HomePage({
                   Real software problems built and runnable here
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  All {ACTIVE_CHALLENGES.length} interactive engineering case studies are live with full Python solutions, constraints, and browser-judged tests—zero locked items.
+                  Sign in to enter the course workspace and progress step by step from Easy foundations to Intermediate, Strong, and Expert challenges—no skipping ahead before mastering earlier tiers.
                 </p>
               </div>
               <button
