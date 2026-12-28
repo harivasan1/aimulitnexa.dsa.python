@@ -7,7 +7,7 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/((?!assets/|pyodide-worker\\.js|robots\\.txt|sitemap\\.xml|favicon\\.ico).*)",
+      "source": "/((?!assets/|pyodide-worker\\.js|robots\\.txt|sitemap\\.xml|favicon\\.ico|googlef44b274579d46f9d\\.html).*)",
       "destination": "/index.html"
     }
   ],
@@ -39,6 +39,13 @@
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
         { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400" }
+      ]
+    },
+    {
+      "source": "/googlef44b274579d46f9d.html",
+      "headers": [
+        { "key": "Content-Type", "value": "text/html; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=300" }
       ]
     },
     {
